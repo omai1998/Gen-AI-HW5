@@ -40,13 +40,67 @@ export const CSV_TOOL_DECLARATIONS = [
     },
   },
   {
+    name: 'plot_metric_vs_time',
+    description:
+      'Plot a numeric metric (views, likes, comments, etc.) vs time for channel videos or any tabular data with a date column. Use when the user asks to plot, chart, or graph any metric over time. ' +
+      COL_NOTE,
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        metric_column: {
+          type: 'STRING',
+          description:
+            'Exact numeric column name: viewCount, likeCount, commentCount, View Count, Favorite Count, etc. Copy from [CSV columns: ...] or use viewCount/likeCount/commentCount for YouTube videos.',
+        },
+        date_column: {
+          type: 'STRING',
+          description:
+            'Exact date/time column. For YouTube videos use "releaseDate". For CSV use the date column name from the header. Default: releaseDate or first date-like column.',
+        },
+      },
+      required: ['metric_column'],
+    },
+  },
+  {
+    name: 'play_video',
+    description:
+      'Play or open a YouTube video from the loaded channel data. Use when the user asks to play, open, or watch a video. ' +
+      'Selection: by title (e.g. "asbestos" for a video with that word in the title), by ordinal (e.g. "first", "second", 1, 2), or "most_viewed" for the highest-view-count video.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        selector: {
+          type: 'STRING',
+          description:
+            'How to select the video: "most_viewed", ordinal like "first"/"second"/1/2, or a partial title keyword (e.g. "asbestos" to find the asbestos video).',
+        },
+      },
+      required: ['selector'],
+    },
+  },
+  {
+    name: 'compute_stats_json',
+    description:
+      'Compute mean, median, std, min, and max for a numeric field in YouTube channel JSON or any tabular data. Use when the user asks for statistics, average, or distribution of a numeric column. Supports viewCount, likeCount, commentCount, duration (parsed to seconds). ' +
+      COL_NOTE,
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        column: {
+          type: 'STRING',
+          description:
+            'Numeric field name: viewCount, likeCount, commentCount, duration, or any exact column from [CSV columns: ...]. For duration, values are parsed to seconds.',
+        },
+      },
+      required: ['column'],
+    },
+  },
+  {
     name: 'get_top_tweets',
     description:
-      'Return the top or bottom N tweets sorted by any metric, including the computed "engagement" column ' +
-      '(Favorite Count / View Count). Returns tweet text + all key metrics in a readable format. ' +
-      'Use this when someone asks for the best/worst/most/least performing tweets, ' +
-      'e.g. "show me the 10 most engaging tweets" or "what are the least viewed tweets". ' +
-      'The "engagement" column is always available once a CSV is loaded.',
+      'Return the top or bottom N rows sorted by any metric. For tweets: returns text + metrics. For YouTube channel JSON: returns title + viewCount, likeCount, etc. ' +
+      'Use when the user asks for the best/worst/most/least viewed, most liked, title of most viewed video, title of least viewed video, top N by any metric. ' +
+      'Supports "engagement" (Favorite Count / View Count) for CSV, and viewCount/likeCount/commentCount for channel data. ' + COL_NOTE,
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -130,6 +184,29 @@ const median = (sorted) =>
 
 const fmt = (n) => +n.toFixed(4);
 
+// Parse duration string to seconds. Supports "54m 46s", "1m 38s", "PT54M46S" (ISO 8601).
+const parseDurationToSeconds = (val) => {
+  if (val == null || val === '') return NaN;
+  const s = String(val).trim();
+  // ISO 8601: PT1H2M3S
+  const iso = s.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+  if (iso) {
+    const h = parseInt(iso[1] || 0, 10);
+    const m = parseInt(iso[2] || 0, 10);
+    const sec = parseInt(iso[3] || 0, 10);
+    return h * 3600 + m * 60 + sec;
+  }
+  // Human format: "54m 46s", "1m 38s"
+  let total = 0;
+  const hm = s.match(/(\d+)\s*h(?:ours?)?/i);
+  const mm = s.match(/(\d+)\s*m(?:in(?:utes?)?)?/i);
+  const sm = s.match(/(\d+)\s*s(?:ec(?:onds?)?)?/i);
+  if (hm) total += parseInt(hm[1], 10) * 3600;
+  if (mm) total += parseInt(mm[1], 10) * 60;
+  if (sm) total += parseInt(sm[1], 10);
+  return total || NaN;
+};
+
 // ── Build a slim CSV with only the key analytical columns ────────────────────
 // Extracts text, language, type, engagement metrics, and the computed engagement
 // ratio. Returns a plain CSV string Gemini can read directly in its context —
@@ -144,6 +221,10 @@ const SLIM_PATTERNS = [
   /^retweet.?count$/i,
   /^quote.?count$/i,
   /^favorite.?count$/i,
+  /^like.?count$/i,
+  /^comment.?count$/i,
+  /^release.?date$/i,
+  /^title$/i,
   /^(created.?at|timestamp|date)$/i,
   /^engagement$/i,            // computed column added by enrichWithEngagement
 ];
@@ -285,6 +366,29 @@ export const executeTool = (toolName, args, rows) => {
       };
     }
 
+    case 'compute_stats_json': {
+      const col = resolveCol(rows, args.column);
+      const isDuration = /duration/i.test(col);
+      const vals = isDuration
+        ? rows.map((r) => parseDurationToSeconds(r[col])).filter((v) => !isNaN(v) && v > 0)
+        : numericValues(rows, col);
+      if (!vals.length)
+        return { error: `No numeric values found for "${col}". Available: ${availableHeaders.join(', ')}. For duration, use "duration" or "durationRaw".` };
+      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const sorted = [...vals].sort((a, b) => a - b);
+      const variance = vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length;
+      return {
+        column: col,
+        count: vals.length,
+        mean: fmt(mean),
+        median: fmt(median(sorted)),
+        std: fmt(Math.sqrt(variance)),
+        min: Math.min(...vals),
+        max: Math.max(...vals),
+        unit: isDuration ? 'seconds' : undefined,
+      };
+    }
+
     case 'get_value_counts': {
       const col = resolveCol(rows, args.column);
       console.log(`[get_value_counts] resolved column: "${args.column}" → "${col}"`);
@@ -304,16 +408,113 @@ export const executeTool = (toolName, args, rows) => {
       };
     }
 
+    case 'plot_metric_vs_time': {
+      const metricCol = resolveCol(rows, args.metric_column);
+      const dateCol = args.date_column
+        ? resolveCol(rows, args.date_column)
+        : availableHeaders.find((h) =>
+            /releaseDate|release.?date|created|timestamp|date/i.test(h)
+          ) || availableHeaders[0];
+      const vals = rows
+        .map((r) => {
+          const dateVal = r[dateCol];
+          const numVal = parseFloat(r[metricCol]);
+          if (!dateVal || isNaN(numVal)) return null;
+          const d = new Date(dateVal);
+          return isNaN(d.getTime())
+            ? null
+            : { dateLabel: dateVal, dateSort: d.getTime(), value: numVal };
+        })
+        .filter(Boolean);
+      if (!vals.length)
+        return {
+          error: `No valid data for metric "${metricCol}" and date "${dateCol}". Available: ${availableHeaders.join(', ')}`,
+        };
+      vals.sort((a, b) => a.dateSort - b.dateSort);
+      const data = vals.map(({ dateLabel, value }) => ({
+        dateLabel: dateLabel.length > 20 ? dateLabel.slice(0, 20) + '…' : dateLabel,
+        value,
+      }));
+      return {
+        _chartType: 'metricVsTime',
+        data,
+        metricColumn: metricCol,
+        dateColumn: dateCol,
+      };
+    }
+
+    case 'play_video': {
+      const sel = String(args.selector || '').trim().toLowerCase();
+      if (!sel) return { error: 'play_video requires a selector (title keyword, ordinal like "first", or "most_viewed").' };
+
+      // Need video rows with videoId, videoUrl, title. YouTube JSON and some CSVs have these.
+      const videoIdCol = availableHeaders.find((h) => /^videoId$/i.test(h)) || availableHeaders.find((h) => /video.?id/i.test(h));
+      const videoUrlCol = availableHeaders.find((h) => /^videoUrl$/i.test(h)) || availableHeaders.find((h) => /video.?url|url/i.test(h));
+      const titleCol = availableHeaders.find((h) => /^title$/i.test(h)) || availableHeaders.find((h) => /title|name/i.test(h));
+      const viewCol = availableHeaders.find((h) => /^viewCount$/i.test(h)) || availableHeaders.find((h) => /view.?count/i.test(h));
+
+      let video = null;
+
+      if (sel === 'most_viewed' || sel === 'most viewed') {
+        if (!viewCol) return { error: 'No view count column found. Cannot select "most viewed" video.' };
+        const sorted = [...rows].sort((a, b) => {
+          const av = parseFloat(a[viewCol]) || 0;
+          const bv = parseFloat(b[viewCol]) || 0;
+          return bv - av;
+        });
+        video = sorted[0];
+      } else if (/^(first|1st|1)$/i.test(sel)) {
+        video = rows[0];
+      } else if (/^(second|2nd|2)$/i.test(sel)) {
+        video = rows[1];
+      } else if (/^(third|3rd|3)$/i.test(sel)) {
+        video = rows[2];
+      } else if (/^(\d+)$/.test(sel)) {
+        const idx = parseInt(sel, 10) - 1;
+        video = rows[idx];
+      } else {
+        // Partial title match: try full phrase first, then any significant word (handles "asbestos video" → match "asbestos")
+        const titleCol2 = titleCol || availableHeaders[0];
+        const words = sel.split(/\s+/).filter((w) => w.length > 2);
+        video = rows.find((r) => {
+          const t = String(r[titleCol2] || '').toLowerCase();
+          if (t.includes(sel)) return true;
+          return words.some((word) => t.includes(word));
+        });
+      }
+
+      if (!video) {
+        const hint = sel === 'most_viewed' || sel === 'most viewed'
+          ? 'No view count column or no rows.'
+          : `No video matching "${args.selector}". Try "most_viewed", "first", or a title keyword.`;
+        return { error: hint };
+      }
+
+      const vid = video[videoIdCol] || video.videoId;
+      const url = video[videoUrlCol] || video.videoUrl || (vid ? `https://www.youtube.com/watch?v=${vid}` : null);
+      const title = video[titleCol] || video.title || 'Video';
+
+      if (!url) return { error: 'Could not determine video URL. Make sure the data has videoId or videoUrl.' };
+
+      return {
+        _chartType: 'playVideo',
+        videoUrl: url,
+        title,
+        thumbnailUrl: vid ? `https://img.youtube.com/vi/${vid}/hqdefault.jpg` : null,
+      };
+    }
+
     case 'get_top_tweets': {
       const sortCol = resolveCol(rows, args.sort_column) || args.sort_column;
       console.log(`[get_top_tweets] sort="${sortCol}" n=${args.n} asc=${args.ascending}`);
       const n   = args.n || 10;
       const asc = args.ascending ?? false;
 
-      // Detect text column for display
+      // Detect text/title column for display (tweets use "text", YouTube uses "title")
       const textCol =
         availableHeaders.find((h) => /^text$/i.test(h)) ||
-        availableHeaders.find((h) => /text|content|tweet|body/i.test(h));
+        availableHeaders.find((h) => /^title$/i.test(h)) ||
+        availableHeaders.find((h) => /text|content|tweet|body|title/i.test(h));
 
       // Detect key metric columns
       const favCol  = availableHeaders.find((h) => /favorite.?count/i.test(h));
@@ -329,7 +530,7 @@ export const executeTool = (toolName, args, rows) => {
 
       const topRows = sorted.slice(0, n).map((r, i) => {
         const out = { rank: i + 1 };
-        if (textCol) out.text = String(r[textCol] || '').slice(0, 150);
+        if (textCol) out[textCol === 'title' ? 'title' : 'text'] = String(r[textCol] || '').slice(0, 200);
         if (favCol)  out[favCol]  = r[favCol];
         if (viewCol) out[viewCol] = r[viewCol];
         if (engCol)  out.engagement = r.engagement;

@@ -2,7 +2,8 @@
 
 .chat-layout {
   display: flex;
-  height: 100vh;
+  height: 100%;
+  min-height: 0;
   width: 100%;
   overflow: hidden;
 }
@@ -887,6 +888,155 @@
   border-radius: 10px;
   margin: 0.6rem 0;
   border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* ── Generated image (download + enlarge) ───────────────────────────────────── */
+.generated-image-block {
+  margin: 1rem 0 0.4rem;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.generated-image-thumb {
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 10px;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: opacity 0.2s, box-shadow 0.2s;
+}
+
+.generated-image-thumb:hover {
+  opacity: 0.92;
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.25);
+}
+
+.generated-image-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.generated-image-download {
+  padding: 0.35rem 0.7rem;
+  background: rgba(99, 102, 241, 0.5);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+.generated-image-download:hover {
+  background: rgba(99, 102, 241, 0.7);
+}
+
+.generated-image-hint {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* ── Image lightbox ────────────────────────────────────────────────────────── */
+.image-lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  cursor: pointer;
+}
+
+.image-lightbox-close {
+  position: absolute;
+  top: 1rem;
+  right: 1.5rem;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.18s;
+}
+
+.image-lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.image-lightbox-img {
+  max-width: 95%;
+  max-height: 95vh;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* ── Metric vs time chart ─────────────────────────────────────────────────── */
+.metric-vs-time-wrap {
+  margin: 1rem 0 0.4rem;
+  cursor: pointer;
+}
+
+.metric-vs-time-wrap:hover .metric-vs-time-chart {
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.15);
+}
+
+.metric-vs-time-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.45);
+  text-transform: uppercase;
+  margin: 0 0 0.6rem 0.5rem;
+}
+
+.metric-vs-time-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.metric-vs-time-download {
+  padding: 0.35rem 0.7rem;
+  background: rgba(99, 102, 241, 0.5);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+.metric-vs-time-download:hover {
+  background: rgba(99, 102, 241, 0.7);
+}
+
+.metric-vs-time-download-enlarged {
+  z-index: 1;
+}
+
+.metric-vs-time-hint {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.4);
 }
 
 /* ── Tool calls log ─────────────────────────────────────────────────── */
